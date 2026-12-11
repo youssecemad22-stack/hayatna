@@ -592,12 +592,13 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var els = document.querySelectorAll('img[data-photo]');
     for (var i = 0; i < els.length; i++) (function (el) {
       var who = el.getAttribute('data-photo');
-      if (photoCache[who]) { el.src = photoCache[who]; return; }
+      var hit = photoCache[who];
+      if (hit && hit.exp > Date.now() + 120000) { el.src = hit.url; return; }
       try {
         sb.storage.from(CFG.bucket).createSignedUrl(CFG.photoFile[who], 3600).then(function (r) {
           var u = r && r.data && r.data.signedUrl;
           if (!u) return;
-          photoCache[who] = u;
+          photoCache[who] = { url: u, exp: Date.now() + 3600 * 1000 };
           el.src = u;
         }).catch(function () {});
       } catch (e) {}
