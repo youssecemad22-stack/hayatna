@@ -37,8 +37,9 @@ jobs:
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_SUBJECT: mailto:youssecemad22@gmail.com
           PUSH_TEST: ${{ github.event.inputs.test == 'yes' && '1' || '0' }}
-          PUSH_USERS: youssef,arwa
-          KV_PREFIX: hn-927128eec60db4ea955c817e-
+          SUPABASE_URL: https://pksyfwbklgrdtcxfnzyx.supabase.co
+          SUPABASE_ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrc3lmd2JrbGdyZHRjeGZuenl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDczMjIsImV4cCI6MjExMTE4MzMyMn0.IXDPDmqiamylRgeW2IMZT-K6mPLYS5aZEQC2JmlQ2xM
+          PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
         run: node push/send.mjs
       - name: save state
         run: |
@@ -46,4 +47,8 @@ jobs:
           git config user.email bot@users.noreply.github.com
           git add push/state.json || true
           git commit -m "push state" || echo "no change"
-          git push || true
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin main || true
+            if git push origin HEAD:main; then echo "state saved"; break; fi
+            sleep 3
+          done

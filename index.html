@@ -402,8 +402,6 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrc3lmd2JrbGdyZHRjeGZuenl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDczMjIsImV4cCI6MjExMTE4MzMyMn0.IXDPDmqiamylRgeW2IMZT-K6mPLYS5aZEQC2JmlQ2xM',
     lat: 30.0131, lon: 31.2089, tz: 'Africa/Cairo',
     wedding: '2028-05-01', engagement: '2026-11-06',
-    kv: 'https://textdb.dev/api/data/',
-    kvp: 'hn-927128eec60db4ea955c817e-',
     vapid: 'BDgzrtPpaAwDIoTZxDNyoWMqWeQsnem3xAc7tkjnzmjWI5wa_1IEFrL1cXnpG18jeOOSVsb1rzkcltk65nbArtc',
     targetPages: 2,
     people: [
@@ -1245,10 +1243,6 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
   }
-  function kvPut(key, obj) {
-    return fetch(CFG.kv + key, { method: 'POST', headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(obj) }).then(function () { return true; }).catch(function () { return false; });
-  }
   function pushUpload() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.resolve(false);
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return Promise.resolve(false);
@@ -1266,8 +1260,12 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       });
     }).then(function (sub) {
       var j = sub.toJSON();
-      return kvPut(CFG.kvp + 'sub-' + pushWho(), { name: state.me.name, endpoint: j.endpoint,
-        p256dh: j.keys.p256dh, auth: j.keys.auth, ts: Date.now() });
+      if (!state.me) return false;
+      return sb.from('hayatna_push').upsert({
+        user_id: state.me.user_id, name: state.me.name || '',
+        endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' }).then(function (r) { return !r.error; }).catch(function () { return false; });
     }).catch(function () { return false; });
   }
   function pushAsk() {
@@ -1280,11 +1278,12 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   }
   function pushEvent(type) {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    var who = pushWho();
-    var other = who === 'arwa' ? 'youssef' : 'arwa';
-    var d = new Date();
-    var key = CFG.kvp + 'ev-' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '-' + who;
-    kvPut(key, { to: other, type: type || 'wird', ts: Date.now() });
+    if (!state.me || !state.partner) return;
+    var day = new Intl.DateTimeFormat('en-CA', { timeZone: CFG.tz }).format(new Date());
+    sb.from('hayatna_events').insert({
+      user_id: state.me.user_id, to_user: state.partner.user_id,
+      type: type || 'wird', day: day
+    }).then(function () {}).catch(function () {});
   }
   window.__hayatnaPushEvent = pushEvent;
 
