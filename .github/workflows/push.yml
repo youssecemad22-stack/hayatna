@@ -3,6 +3,8 @@ on:
   schedule:
     - cron: '*/10 * * * *'
     - cron: '15 4 1 * *'
+  repository_dispatch:
+    types: [partner-event]
   workflow_dispatch:
     inputs:
       test:
