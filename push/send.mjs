@@ -18,6 +18,43 @@ webpush.setVapidDetails(SUBJECT, PUB, PRIV);
 
 import { prayerTimes, dayKey } from './prayer.mjs';
 
+/* one line about the other person, never about yourself */
+const FEM = /أروى|arwa/i;
+const PARTNER = {
+  wird: {
+    f: { title: '{n} خلّصت وردها 📖', body: 'قرأت ورد النهاردة. لحقها.' },
+    m: { title: '{n} خلّص ورده 📖', body: 'قرأ ورد النهاردة. لحقه.' }
+  },
+  prayer_fajr: {
+    f: { title: '{n} صلّت الفجر 🤍', body: 'قايمة قبلك النهاردة.' },
+    m: { title: '{n} صلّى الفجر 🤍', body: 'قايم قبلك النهاردة.' }
+  },
+  prayer_dhuhr: {
+    f: { title: '{n} صلّت الظهر 🤍', body: 'صلّي معاها.' },
+    m: { title: '{n} صلّى الظهر 🤍', body: 'صلّي معاه.' }
+  },
+  prayer_asr: {
+    f: { title: '{n} صلّت العصر 🤍', body: 'صلّي معاها.' },
+    m: { title: '{n} صلّى العصر 🤍', body: 'صلّي معاه.' }
+  },
+  prayer_maghrib: {
+    f: { title: '{n} صلّت المغرب 🤍', body: 'صلّي معاها.' },
+    m: { title: '{n} صلّى المغرب 🤍', body: 'صلّي معاه.' }
+  },
+  prayer_isha: {
+    f: { title: '{n} صلّت العشاء 🤍', body: 'صلّي معاها.' },
+    m: { title: '{n} صلّى العشاء 🤍', body: 'صلّي معاه.' }
+  },
+  adhkar_morning: {
+    f: { title: '{n} خلّصت أذكار الصباح ☀️', body: 'صباحها بقى أحلى. خلّص أذكارك كمان.' },
+    m: { title: '{n} خلّص أذكار الصباح ☀️', body: 'صباحه بقى أحلى. خلّص أذكارك كمان.' }
+  },
+  adhkar_evening: {
+    f: { title: '{n} خلّصت أذكار المساء 🌙', body: 'ليلتها تطيب. خلّص أذكارك كمان.' },
+    m: { title: '{n} خلّص أذكار المساء 🌙', body: 'ليلته تطيب. خلّص أذكارك كمان.' }
+  }
+};
+
 async function rpc(fn, body) {
   const res = await fetch(SB + '/rest/v1/rpc/' + fn, {
     method: 'POST',
@@ -67,6 +104,8 @@ const WIRD = { title: 'وردك مستنيك 📖', body: 'صفحتين ورد �
       subs[s.user_id] = { user_id: s.user_id, name: s.name || '', endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth };
     }
   }
+  const names = {};
+  for (const p of (payload.people || [])) if (p && p.user_id) names[p.user_id] = p.name || '';
   const ids = Object.keys(subs);
   console.log('subscribers', ids.length ? ids.map(i => subs[i].name || i.slice(0, 8)).join(',') : 'none');
 
@@ -74,7 +113,6 @@ const WIRD = { title: 'وردك مستنيك 📖', body: 'صفحتين ورد �
   const key = dayKey(now);
   const times = prayerTimes(now);
   console.log('day', key, 'now', now.toISOString());
-  console.log('prayer times', times.fajr, times.asr, times.isha);
   const plan = [];
   if (times.fajr) plan.push(['morning', new Date(times.fajr.getTime() + GRACE), MORNING]);
   if (times.asr) plan.push(['evening', new Date(times.asr.getTime() + GRACE), EVENING]);
@@ -96,19 +134,33 @@ const WIRD = { title: 'وردك مستنيك 📖', body: 'صفحتين ورد �
     }
   }
 
-  const done = [];
+  /* what the other person finished today. never their own act back at them,
+     never yesterday's news, one line per event per day (the database holds the
+     one-a-day rule; this is the sender). */
+  const sent = [];
+  const drop = [];
   for (const ev of (payload.events || [])) {
+    if (!ev || !ev.id) continue;
+    if (ev.to_user === ev.user_id) { drop.push(ev.id); continue; }
+    if (ev.day !== key) { drop.push(ev.id); continue; }
+    const tpl = PARTNER[ev.type];
+    if (!tpl) { drop.push(ev.id); continue; }
     const target = subs[ev.to_user];
     if (!target) continue;
-    const who = (subs[ev.user_id] && subs[ev.user_id].name) || 'الطرف التاني';
-    const msg = ev.type === 'wird'
-      ? { title: who + ' خلّص ورده 🤍', body: 'خلّص صفحتين النهاردة. لحقها.', tag: 'partner-wird', url: './' }
-      : { title: who + ' خلّص يومه 🤍', body: 'خلّص صلواته وأذكاره النهاردة.', tag: 'partner-day', url: './' };
-    if (await send(target, msg)) done.push(ev.id);
+    const name = (subs[ev.user_id] && subs[ev.user_id].name) || names[ev.user_id] || 'الطرف التاني';
+    const g = FEM.test(name) ? 'f' : 'm';
+    const msg = {
+      title: tpl[g].title.replace('{n}', name),
+      body: tpl[g].body,
+      tag: ev.type + '-' + ev.day,
+      url: './'
+    };
+    if (await send(target, msg)) sent.push(ev.id);
   }
-  if (done.length) {
-    const marked = await rpc('hayatna_mark_sent', { secret: SECRET, ids: done });
-    console.log('marked events sent', marked);
+  const marked = [...sent, ...drop];
+  if (marked.length) {
+    const res = await rpc('hayatna_mark_sent', { secret: SECRET, ids: marked });
+    console.log('marked events sent', res, 'of', marked.length);
   }
 
   saveState(state);
