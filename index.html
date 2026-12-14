@@ -954,7 +954,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var pw = state.partner ? (row(state.partner.user_id).wird_pages || 0) : null;
     return '<div style="padding:14px 18px 4px;display:flex;align-items:center;justify-content:space-between">' +
         '<div style="font-size:19px;font-weight:800">ورد القرآن</div>' +
-        '<div style="font-size:12.5px;color:var(--muted)">صفحة ' + ar(pg) + ' من ٦٠٤</div>' +
+        '<div id="wird-page-label" style="font-size:12.5px;color:var(--muted)">صفحة ' + ar(pg) + ' من ٦٠٤</div>' +
       '</div>' +
       '<div class="wirdstats">' +
         '<div class="chip' + (w >= CFG.targetPages ? ' done' : '') + '"><div class="v">' + ar(w) + ' من ' + ar(CFG.targetPages) + '</div><div class="k">صفحات النهاردة</div></div>' +
@@ -971,6 +971,9 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var box = document.getElementById('wird-body');
     if (!box) return;
     var pg = row(state.me.user_id).wird_page || 1;
+    /* السابقة/التالية move the page without a full render, so the label has to follow */
+    var lab = document.getElementById('wird-page-label');
+    if (lab) lab.textContent = 'صفحة ' + ar(pg) + ' من ٦٠٤';
     if (state.loadingPage) { box.innerHTML = '<div class="mushaf" style="text-align:center;color:#B8B0A0">بنحمّل الصفحة…</div>'; return; }
     if (!state.pageText) {
       box.innerHTML = '<div class="mushaf" style="text-align:center;color:#8A8172;font-size:16px">مش عارف أحمّل الصفحة دلوقتي.<br>' +
