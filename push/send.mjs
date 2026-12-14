@@ -7,6 +7,7 @@ const SUBJECT = process.env.VAPID_SUBJECT || 'mailto:youssecemad22@gmail.com';
 const SB = process.env.SUPABASE_URL || 'https://pksyfwbklgrdtcxfnzyx.supabase.co';
 const ANON = process.env.SUPABASE_ANON || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrc3lmd2JrbGdyZHRjeGZuenl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDczMjIsImV4cCI6MjExMTE4MzMyMn0.IXDPDmqiamylRgeW2IMZT-K6mPLYS5aZEQC2JmlQ2xM';
 const SECRET = process.env.PUSH_SECRET || '';
+const ONLY = (process.env.PUSH_ONLY || '').trim();
 const STATE_PATH = new URL('./state.json', import.meta.url);
 
 const GRACE = 8 * 60 * 1000;
@@ -106,7 +107,7 @@ const WIRD = { title: 'وردك مستنيك 📖', body: 'صفحتين ورد �
   }
   const names = {};
   for (const p of (payload.people || [])) if (p && p.user_id) names[p.user_id] = p.name || '';
-  const ids = Object.keys(subs);
+  const ids = Object.keys(subs).filter(i => !ONLY || i === ONLY);
   console.log('subscribers', ids.length ? ids.map(i => subs[i].name || i.slice(0, 8)).join(',') : 'none');
 
   const now = new Date();
