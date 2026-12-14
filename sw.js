@@ -1,6 +1,6 @@
-const V = 'hayatna-v8';
+const V = 'hayatna-v9';
 const C = V;
-const SHELL = ['./', './index.html?v=8', './manifest.webmanifest?v=8'];
+const SHELL = ['./', './index.html?v=9', './manifest.webmanifest?v=9'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -33,7 +33,7 @@ self.addEventListener('fetch', e => {
     } catch (err) {
       const hit = await caches.match(req);
       if (hit) return hit;
-      if (nav) return (await caches.match('./index.html?v=8')) || (await caches.match('./index.html')) || (await caches.match('./'));
+      if (nav) return (await caches.match('./index.html?v=9')) || (await caches.match('./index.html')) || (await caches.match('./'));
       return Response.error();
     }
   })());
