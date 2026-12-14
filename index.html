@@ -617,6 +617,9 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     /* صف النهاردة بيبدأ صفحة ١ زي أي صف جديد، فما نصدقوش غير لو فيه قراية
        أو حركة حقيقية النهاردة. غير كده الصفحة ١ معناها «لسه ما بدأش»،
        ونكمل من آخر صفحة وقف عندها. */
+    /* لازم نقرا صفحة النهاردة قبل ما نغيّرها، لأن صف النهاردة هو نفسه
+       الكائن اللي بنعدله تحت، فالمقارنة بعده بتبقى دايمًا متساوية */
+    var hadPage = todayRow ? (todayRow.wird_page || 0) : 0;
     var movedToday = !!(todayRow && ((todayRow.wird_pages || 0) > 0 || (todayRow.wird_page || 1) > 1));
     if (movedToday) {
       p = todayRow.wird_page;
@@ -638,7 +641,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     state.wirdCarried = !movedToday;
     setLocalPos(uid, p);
     /* seed today's row so tomorrow carries the position even if he reads nothing */
-    if (!todayRow || todayRow.wird_page !== p) save();
+    if (!todayRow || hadPage !== p) save();
   }
 
   async function loadHistory() {
