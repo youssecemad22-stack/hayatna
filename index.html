@@ -435,6 +435,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   var state = {
     me: null, partner: null, rows: {}, view: 'home', tab: 'morning',
     times: null, hijri: '', pageText: null, pageNum: 1, loadingPage: false, offline: false,
+    wirdFrom: 1, wirdCarried: false,
     history: {}, histWho: 'me', histMonth: null
   };
 
@@ -461,6 +462,21 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   }
   function emptyRow(uid) {
     return { user_id: uid, day: today(), adhkar: { morning: {}, evening: {}, sleep: {} }, wird_pages: 0, wird_page: 1, prayers: {} };
+  }
+  /* Where he stopped in the mushaf has to outlive the day: the day row starts
+     empty every Cairo midnight. So the position also lives on this device and
+     is carried over from the last day that has one. */
+  function posKey(uid) { return 'hz:wirdpos:' + uid; }
+  function localPos(uid) {
+    try {
+      var v = JSON.parse(localStorage.getItem(posKey(uid)) || 'null');
+      if (v && v.p >= 1) return v;
+    } catch (e) {}
+    return null;
+  }
+  function setLocalPos(uid, p) {
+    if (!uid || !p) return;
+    try { localStorage.setItem(posKey(uid), JSON.stringify({ p: p, t: new Date().toISOString() })); } catch (e) {}
   }
   function row(uid) {
     var r = state.rows[uid];
@@ -510,9 +526,41 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     if (state.partner) ids.push(state.partner.user_id);
     var res = await sb.from('hayatna_days').select('*').in('user_id', ids).eq('day', today());
     if (res.error) throw res.error;
-    (res.data || []).forEach(function (r) { state.rows[r.user_id] = r; });
+    var list = res.data || [];
+    list.forEach(function (r) { state.rows[r.user_id] = r; });
     row(state.me.user_id);
     if (state.partner) row(state.partner.user_id);
+    await restoreWirdPos(list);
+  }
+
+  /* the wird position is the page he stopped on, not a per-day counter, so a
+     new day (or a reload, or the midnight reboot) must resume it, never reset it */
+  async function restoreWirdPos(list) {
+    var uid = state.me.user_id, r = row(uid);
+    var todayRow = list.filter(function (x) { return x.user_id === uid; })[0] || null;
+    var loc = localPos(uid);
+    var p = 0;
+    if (todayRow && todayRow.wird_page > 0) {
+      p = todayRow.wird_page;
+      /* this device can be ahead of the server when a save did not go through */
+      if (loc && loc.p !== p && (Date.parse(loc.t || '') || 0) > (Date.parse(todayRow.updated_at || '') || 0)) p = loc.p;
+    } else if (loc) {
+      p = loc.p;
+    } else {
+      try {
+        var prev = await sb.from('hayatna_days').select('wird_page')
+          .eq('user_id', uid).lt('day', today()).gt('wird_page', 1)
+          .order('day', { ascending: false }).limit(1);
+        if (!prev.error && prev.data && prev.data[0]) p = prev.data[0].wird_page;
+      } catch (e) {}
+    }
+    p = Math.min(604, Math.max(1, p || 1));
+    r.wird_page = p;
+    state.wirdFrom = p;
+    state.wirdCarried = !todayRow;
+    setLocalPos(uid, p);
+    /* seed today's row so tomorrow carries the position even if he reads nothing */
+    if (!todayRow || todayRow.wird_page !== p) save();
   }
 
   async function loadHistory() {
@@ -635,6 +683,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var r = row(state.me.user_id);
     r.wird_pages = (r.wird_pages || 0) + 1;
     r.wird_page = (r.wird_page || 1) + 1;
+    setLocalPos(state.me.user_id, r.wird_page);
     save();
     if (r.wird_pages === CFG.targetPages) { try { pushEvent('wird'); } catch (e) {} }
     state.pageNum = r.wird_page;
@@ -645,7 +694,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   function gotoPage(delta) {
     var r = row(state.me.user_id);
     var p = Math.min(604, Math.max(1, (r.wird_page || 1) + delta));
-    r.wird_page = p; save();
+    r.wird_page = p; setLocalPos(state.me.user_id, p); save();
     state.pageNum = p; loadQuranPage(p);
   }
 
@@ -836,6 +885,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
         '<div style="font-size:21px;font-weight:800;color:var(--green);line-height:1.2">' + ar(w) + ' من ' + ar(CFG.targetPages) + '</div>' +
         '<div style="font-size:13px;color:var(--muted)">صفحات النهاردة</div></div>' +
         '<div class="bar gold"><i style="width:' + wpct + '%"></i></div>' +
+        '<div style="font-size:13px;color:var(--muted);margin-top:8px">بتكمل من صفحة ' + ar(row(state.me.user_id).wird_page || 1) + '</div>' +
         '<div class="btnrow" style="margin:14px 0 0"><button class="btn wide" data-act="view" data-v="wird">اقرا وردك</button></div>' +
       '</div>' +
       (state.me.user_id === '9ee7df53-1838-4334-8551-dae84e8caa13'
@@ -1307,6 +1357,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       render();
       state.shownDay = today();
       endBoot();
+      if (state.wirdCarried && state.wirdFrom > 1) toast('بنكمل وردك من صفحة ' + ar(state.wirdFrom));
       try { pushUpload(); } catch (e) {}
       try { pushWidget(); } catch (e) {}
       loadTimes();
@@ -1396,7 +1447,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js?v=6', { updateViaCache: 'none' }).then(function (reg) {
+    navigator.serviceWorker.register('sw.js?v=8', { updateViaCache: 'none' }).then(function (reg) {
       reg.update().catch(function () {});
       setInterval(function () { reg.update().catch(function () {}); }, 3600000);
       if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
