@@ -1305,6 +1305,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       document.getElementById('login').classList.add('hidden');
       document.getElementById('shell').classList.remove('hidden');
       render();
+      state.shownDay = today();
       endBoot();
       try { pushUpload(); } catch (e) {}
       try { pushWidget(); } catch (e) {}
@@ -1371,7 +1372,21 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     });
 
     window.addEventListener('online', function () { if (state.me) doSave(); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden && state.me) doSave(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (!state.me) return;
+      doSave();
+      checkNewDay();
+    });
+    /* the day can roll over while the app stays open or is resumed from the
+       background, so recompute whenever the Cairo date changes */
+    setInterval(function () { if (!document.hidden) checkNewDay(); }, 60000);
+    function checkNewDay() {
+      if (!state.me) return;
+      if (state.shownDay === today()) return;
+      state.shownDay = today();
+      boot();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
