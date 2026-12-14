@@ -172,6 +172,7 @@ button{font-family:inherit;cursor:pointer}
 .rowline .go{color:#C6CEC8;font-size:18px}
 .rowline .ttl .due{display:inline-block;margin-right:7px;background:#FBF1D8;color:#9A7626;border-radius:9px;padding:2px 7px;font-size:11px;font-weight:800;vertical-align:middle}
 .rowline .sub.done{color:#1B7A4B;font-weight:800}
+.rowline .ttl .soon{display:inline-block;margin-right:7px;background:#F1EBDF;color:#8A8172;border-radius:9px;padding:2px 7px;font-size:11px;font-weight:800;vertical-align:middle}
 
 /* partner */
 .partner .prow{display:flex;gap:10px;margin-top:4px}
@@ -454,7 +455,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   var SURAHS = ['الفاتحة','البقرة','آل عمران','النساء','المائدة','الأنعام','الأعراف','الأنفال','التوبة','يونس','هود','يوسف','الرعد','إبراهيم','الحجر','النحل','الإسراء','الكهف','مريم','طه','الأنبياء','الحج','المؤمنون','النور','الفرقان','الشعراء','النمل','القصص','العنكبوت','الروم','لقمان','السجدة','الأحزاب','سبأ','فاطر','يس','الصافات','ص','الزمر','غافر','فصلت','الشورى','الزخرف','الدخان','الجاثية','الأحقاف','محمد','الفتح','الحجرات','ق','الذاريات','الطور','النجم','القمر','الرحمن','الواقعة','الحديد','المجادلة','الحشر','الممتحنة','الصف','الجمعة','المنافقون','التغابن','الطلاق','التحريم','الملك','القلم','الحاقة','المعارج','نوح','الجن','المزمل','المدثر','القيامة','الإنسان','المرسلات','النبأ','النازعات','عبس','التكوير','الانفطار','المطففين','الانشقاق','البروج','الطارق','الأعلى','الغاشية','الفجر','البلد','الشمس','الليل','الضحى','الشرح','التين','العلق','القدر','البينة','الزلزلة','العاديات','القارعة','التكاثر','العصر','الهمزة','الفيل','قريش','الماعون','الكوثر','الكافرون','النصر','المسد','الإخلاص','الفلق','الناس'];
 
   var state = {
-    me: null, partner: null, rows: {}, view: 'home', tab: 'morning',
+    me: null, partner: null, rows: {}, view: 'home', tab: 'morning', tabTouched: false,
     times: null, hijri: '', pageText: null, pageNum: 1, loadingPage: false, offline: false,
     wirdFrom: 1, wirdCarried: false,
     history: {}, histWho: 'me', histMonth: null
@@ -515,13 +516,54 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     items.forEach(function (it) { if ((counts[it.id] || 0) >= it.repeat) done++; });
     return { done: done, total: items.length };
   }
-  /* الأذكار بترتيب: الصبح، المساء، النوم. اللي يخلص بيتقفل، واللي بعده هو اللي يتفتح */
+  /* الأذكار بترتيب: الصبح، المساء، النوم. اللي يخلص بيتقفل، واللي بعده هو اللي يتفتح.
+     والمساء ما يفتحش قبل العصر، والنوم ما يفتحش قبل العشاء. */
   function setDone(uid, k) { var p = setProgress(uid, k); return p.done >= p.total; }
+  function minsOf(hhmm) {
+    var p = String(hhmm || '').split(':').map(Number);
+    return (p.length === 2 && !isNaN(p[0]) && !isNaN(p[1])) ? p[0] * 60 + p[1] : null;
+  }
+  function nowMins() {
+    var c = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: CFG.tz }).format(new Date());
+    return minsOf(c);
+  }
+  function gateTime(k) {
+    if (!state.times) return null;
+    return k === 'evening' ? (state.times.Asr || null) : k === 'sleep' ? (state.times.Isha || null) : null;
+  }
+  function setOpen(k) {
+    var m = minsOf(gateTime(k));
+    if (m === null) return true; /* مفيش مواقيت (أوفلاين)؟ ما نقفلش عليه حاجة */
+    var n = nowMins();
+    return n === null ? true : n >= m;
+  }
+  function gateLabel(k, withTime) {
+    var g = gateTime(k);
+    var base = k === 'evening' ? 'بعد العصر' : k === 'sleep' ? 'بعد العشاء' : '';
+    return base + (withTime && g ? ' · ' + clock(g) : '');
+  }
   function nextTab(uid) {
-    for (var i = 0; i < SETS.length; i++) { if (!setDone(uid, SETS[i].k)) return SETS[i].k; }
+    for (var i = 0; i < SETS.length; i++) {
+      var k = SETS[i].k;
+      if (setOpen(k) && !setDone(uid, k)) return k;
+    }
     return null;
   }
-  function landingTab(uid) { return nextTab(uid) || SETS[SETS.length - 1].k; }
+  /* أول قسم لسه ما خلصش ووقته ما جاش */
+  function closedNext(uid) {
+    for (var i = 0; i < SETS.length; i++) {
+      var k = SETS[i].k;
+      if (!setDone(uid, k) && !setOpen(k)) return k;
+    }
+    return null;
+  }
+  function landingTab(uid) {
+    var n = nextTab(uid);
+    if (n) return n;
+    var last = 'morning';
+    SETS.forEach(function (s) { if (setOpen(s.k)) last = s.k; });
+    return last;
+  }
   function setFull(k) { return (SETS.filter(function (s) { return s.k === k; })[0] || {}).full || ''; }
   function prayerCount(uid) {
     var p = row(uid).prayers, n = 0;
@@ -645,6 +687,11 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
         if (c) { state.times = c.times; state.hijri = c.hijri; }
       } catch (e) {}
     }
+    /* المواقيت وصلت متأخرة؟ نظبط التبويب لو هو ما اختارش بنفسه */
+    if (!state.tabTouched && state.me) {
+      var tb = landingTab(state.me.user_id);
+      if (tb !== state.tab) state.tab = tb;
+    }
     render();
   }
 
@@ -711,7 +758,12 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
   }
   function finishSet(setKey) {
     var nxt = nextTab(state.me.user_id);
-    if (!nxt) { toast('خلصت ' + setFull(setKey) + ' 🤍 أذكار النهاردة كلها خلصت', 2600); return; }
+    if (!nxt) {
+      var later = closedNext(state.me.user_id);
+      if (later) toast('تمام ✓ خلصت ' + setFull(setKey) + ' — ' + setFull(later) + ' ' + gateLabel(later, true), 2800);
+      else toast('خلصت ' + setFull(setKey) + ' 🤍 أذكار النهاردة كلها خلصت', 2600);
+      return;
+    }
     toast('تمام ✓ خلصت ' + setFull(setKey) + ' — فتحتلك ' + setFull(nxt), 2600);
     setTimeout(function () {
       if (!state.me || state.view !== 'adhkar' || state.tab !== setKey) return;
@@ -870,13 +922,15 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var pc = prayerCount(state.me.user_id);
     var lines = '';
     var due = nextTab(state.me.user_id);
+    var soon = due ? null : closedNext(state.me.user_id);
     var adhkarRows = SETS.map(function (s) {
       var pr = setProgress(state.me.user_id, s.k);
       var pct = Math.round(pr.done / pr.total * 100);
       var done = pr.done >= pr.total;
       return '<button class="rowline" data-act="open-adhkar" data-set="' + s.k + '">' +
         '<span class="ic">' + (s.k === 'morning' ? '🌅' : s.k === 'evening' ? '🌇' : '🌙') + '</span>' +
-        '<span class="gr"><span class="ttl">' + s.full + (s.k === due ? '<span class="due">دورها</span>' : '') + '</span>' +
+        '<span class="gr"><span class="ttl">' + s.full +
+          (s.k === due ? '<span class="due">دورها</span>' : s.k === soon ? '<span class="soon">' + gateLabel(s.k) + '</span>' : '') + '</span>' +
         '<span class="bar"><i style="width:' + pct + '%"></i></span></span>' +
         '<span class="sub' + (done ? ' done' : '') + '" style="min-width:62px;text-align:left;font-size:12px">' +
           (done ? 'خلصت ✓' : ar(pr.done) + ' من ' + ar(pr.total)) + '</span>' +
@@ -951,9 +1005,14 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var pr = setProgress(state.me.user_id, state.tab);
     var pct = Math.round(pr.done / pr.total * 100);
     var hereNext = nextTab(state.me.user_id);
+    var hereLater = hereNext ? null : closedNext(state.me.user_id);
     var doneNote = (pr.done >= pr.total)
       ? '<div style="margin:12px 16px 0;font-size:12.5px;color:#1B7A4B;background:#EDF7F1;border:1px solid #D2E7DA;border-radius:14px;padding:10px 12px;line-height:1.7">خلّصت ' + setFull(state.tab) + ' النهاردة ✓' +
-        (hereNext && hereNext !== state.tab ? ' · <button class="linkbtn" data-act="tab" data-set="' + hereNext + '">روح على ' + setFull(hereNext) + '</button>' : '') + '</div>'
+        (hereNext && hereNext !== state.tab ? ' · <button class="linkbtn" data-act="tab" data-set="' + hereNext + '">روح على ' + setFull(hereNext) + '</button>' : '') +
+        (hereLater ? ' · ' + setFull(hereLater) + ' ' + gateLabel(hereLater, true) : '') + '</div>'
+      : '';
+    var closedNote = (!(pr.done >= pr.total) && !setOpen(state.tab))
+      ? '<div style="margin:12px 16px 0;font-size:12.5px;color:#7C877F;background:#F7F3EA;border-radius:14px;padding:10px 12px;line-height:1.7">وقت ' + setFull(state.tab) + ' ' + gateLabel(state.tab, true) + '. تقدر تقراها بدري لو حابب.</div>'
       : '';
     var note = state.tab === 'evening'
       ? '<div style="margin:12px 16px 0;font-size:12.5px;color:#7C877F;background:#F7F3EA;border-radius:14px;padding:10px 12px;line-height:1.7">دي نفس أذكار الصباح والمساء من حصن المسلم. اللي فيها «أصبحنا» بدّلها «أمسينا».</div>'
@@ -966,7 +1025,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
         '<div class="bar" id="adhkar-bar" style="flex:1"><i style="width:' + pct + '%"></i></div>' +
         '<button class="resetbtn" data-act="reset-set">تصفير</button>' +
       '</div>' +
-      '<div class="tabs">' + tabs + '</div>' + note + doneNote +
+      '<div class="tabs">' + tabs + '</div>' + note + doneNote + closedNote +
       '<div id="zk-list">' + items.map(function (it) { return zekrHTML(state.tab, it); }).join('') + '</div>' +
       '<div style="text-align:center;color:#B8B0A0;font-size:11.5px;padding:10px 0 20px">المصدر: حصن المسلم</div>';
   }
@@ -1345,12 +1404,12 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       save(); render();
       toast('اتصفّرت');
     }
-    else if (act === 'tab') { state.tab = b.dataset.set; render(); }
-    else if (act === 'open-adhkar') { state.tab = b.dataset.set; state.view = 'adhkar'; render(); window.scrollTo(0, 0); }
+    else if (act === 'tab') { state.tab = b.dataset.set; state.tabTouched = true; render(); }
+    else if (act === 'open-adhkar') { state.tab = b.dataset.set; state.tabTouched = true; state.view = 'adhkar'; render(); window.scrollTo(0, 0); }
     else if (act === 'view') {
       state.view = b.dataset.v;
       /* داخل الأذكار؟ افتح على اللي عليه الدور */
-      if (b.dataset.v === 'adhkar') state.tab = landingTab(state.me.user_id);
+      if (b.dataset.v === 'adhkar') { state.tabTouched = false; state.tab = landingTab(state.me.user_id); }
       render(); window.scrollTo(0, 0);
       if (b.dataset.v === 'wird') loadQuranPage(row(state.me.user_id).wird_page || 1);
     }
@@ -1439,6 +1498,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       await loadDays();
       await loadHistory();
       /* اللي عليه الدور هو اللي يتفتح، مش الصبح كل مرة */
+      state.tabTouched = false;
       state.tab = landingTab(state.me.user_id);
       document.getElementById('login').classList.add('hidden');
       document.getElementById('shell').classList.remove('hidden');
