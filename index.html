@@ -357,6 +357,22 @@ button{font-family:inherit;cursor:pointer}
 .wbtn{display:block;width:100%;max-width:560px;margin:20px auto 0;background:#EBCB8B;color:#0E3A2C;border:0;
   border-radius:16px;padding:16px;font-family:Tajawal,system-ui,sans-serif;font-size:16px;font-weight:800}
 
+/* one-time note from Youssef, 14 Dec 2026 */
+#note{position:fixed;inset:0;z-index:85;display:none;overflow-y:auto;
+  padding:calc(22px + var(--sat)) 16px calc(26px + var(--sab));
+  background:radial-gradient(130% 92% at 50% -12%,#1A6350 0%,#0E3A2C 54%,#071C15 100%);color:#F6EFE1}
+#note.on{display:flex;flex-direction:column;animation:fadeUp .6s ease both}
+.ncard{position:relative;max-width:520px;margin:auto auto 0;border:1px solid rgba(231,197,132,.34);border-radius:26px;
+  padding:24px 18px 22px;background:rgba(255,255,255,.04);box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+.ncard:before{content:"";position:absolute;left:-10%;right:-10%;top:-42%;height:70%;pointer-events:none;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(235,203,139,.18),transparent 72%)}
+.norn{position:relative;text-align:center;font-size:13px;color:rgba(235,203,139,.72);letter-spacing:5px;margin-bottom:14px}
+.nl{position:relative;font-family:Amiri,serif;font-size:18.5px;line-height:1.95;margin:0 0 12px;color:#F3EAD8;
+  text-align:center;text-wrap:pretty}
+.nl.first{font-size:21px;line-height:1.9;color:#F7E3B4}
+.nl:last-of-type{margin-bottom:0}
+#note .wsig{margin-top:22px}
+#note .wbtn{max-width:520px;margin:16px auto auto}
 .legend i{width:7px;height:7px;border-radius:50%;background:#2E8B57;display:inline-block;margin-left:5px}
 
 </style>
@@ -1041,6 +1057,29 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     if (el) el.classList.add('on');
   }
 
+  /* a note from Youssef, shown to Arwa only, once, on 14 Dec 2026 */
+  var NOTE = { uid: '9ee7df53-1838-4334-8551-dae84e8caa13', day: '2026-12-14', key: 'hayatna_note_20261214_v1' };
+  function noteSeen() {
+    try { if (localStorage.getItem(NOTE.key) === '1') return true; } catch (e) {}
+    return !!state.noteSeen;
+  }
+  function maybeNote() {
+    if (state.noteShown) return;
+    if (!state.me || state.me.user_id !== NOTE.uid) return;
+    if (today() !== NOTE.day) return;
+    if (noteSeen()) return;
+    var el = document.getElementById('note');
+    if (!el) return;
+    state.noteShown = true;
+    el.classList.add('on');
+  }
+  function closeNote() {
+    var el = document.getElementById('note');
+    if (el) el.classList.remove('on');
+    state.noteSeen = true;
+    try { localStorage.setItem(NOTE.key, '1'); } catch (e) {}
+  }
+
   function shareCanvas(kind) {
     var W = 1080, H = 1350;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -1256,6 +1295,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       try { localStorage.setItem('hayatna_welcome_v1', '1'); } catch (err) {}
       return;
     }
+    if (e.target.closest('#note-btn')) { closeNote(); return; }
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var act = b.dataset.act;
@@ -1369,6 +1409,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       loadTimes();
       loadQuranPage(row(state.me.user_id).wird_page || 1);
       maybeWelcome();
+      maybeNote();
       if (!state.rt) {
         state.rt = sb.channel('hayatna-rt')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'hayatna_days' }, function (payload) {
@@ -1434,6 +1475,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
       if (!state.me) return;
       doSave();
       checkNewDay();
+      maybeNote();
     });
     /* the day can roll over while the app stays open or is resumed from the
        background, so recompute whenever the Cairo date changes */
@@ -1453,7 +1495,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js?v=8', { updateViaCache: 'none' }).then(function (reg) {
+    navigator.serviceWorker.register('sw.js?v=9', { updateViaCache: 'none' }).then(function (reg) {
       reg.update().catch(function () {});
       setInterval(function () { reg.update().catch(function () {}); }, 3600000);
       if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
@@ -1492,6 +1534,19 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
   <button class="wbtn" id="welcome-btn">يلا نبدأ</button>
+</div>
+<div id="note">
+  <div class="ncard">
+    <div class="norn">❖</div>
+    <p class="nl first">صباح الفل علي احلي بنوته شافتها عيني،</p>
+    <p class="nl">دايما كل حاجه بتعملها او بنفكر حتي نعملها بتنجح بسبب وجودك فيها انتي الداعم الاول والاخير يا نور عين يوسف بحبك حب الدنيا كله ربنا يجمعني بيكي ف اقرب وقت ممكن</p>
+    <div class="wsig">
+      <div class="rule"></div>
+      <div class="nm">يوسف عماد</div>
+      <div class="dot">❖</div>
+    </div>
+  </div>
+  <button class="wbtn" id="note-btn">يلا نبدأ</button>
 </div>
 </body>
 </html>
