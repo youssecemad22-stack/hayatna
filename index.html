@@ -614,11 +614,15 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     var todayRow = list.filter(function (x) { return x.user_id === uid; })[0] || null;
     var loc = localPos(uid);
     var p = 0;
-    if (todayRow && todayRow.wird_page > 0) {
+    /* صف النهاردة بيبدأ صفحة ١ زي أي صف جديد، فما نصدقوش غير لو فيه قراية
+       أو حركة حقيقية النهاردة. غير كده الصفحة ١ معناها «لسه ما بدأش»،
+       ونكمل من آخر صفحة وقف عندها. */
+    var movedToday = !!(todayRow && ((todayRow.wird_pages || 0) > 0 || (todayRow.wird_page || 1) > 1));
+    if (movedToday) {
       p = todayRow.wird_page;
       /* this device can be ahead of the server when a save did not go through */
       if (loc && loc.p !== p && (Date.parse(loc.t || '') || 0) > (Date.parse(todayRow.updated_at || '') || 0)) p = loc.p;
-    } else if (loc) {
+    } else if (loc && loc.p > 1) {
       p = loc.p;
     } else {
       try {
@@ -631,7 +635,7 @@ window.ADHKAR = {"morning":[{"id":"75","text":"أَعُوذُ بِاللَّهِ
     p = Math.min(604, Math.max(1, p || 1));
     r.wird_page = p;
     state.wirdFrom = p;
-    state.wirdCarried = !todayRow;
+    state.wirdCarried = !movedToday;
     setLocalPos(uid, p);
     /* seed today's row so tomorrow carries the position even if he reads nothing */
     if (!todayRow || todayRow.wird_page !== p) save();
