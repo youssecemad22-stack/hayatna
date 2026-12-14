@@ -4,7 +4,7 @@ on:
     - cron: '*/10 * * * *'
     - cron: '15 4 1 * *'
   repository_dispatch:
-    types: [partner-event]
+    types: [partner-event, reminder-due]
   workflow_dispatch:
     inputs:
       test:
@@ -39,6 +39,7 @@ jobs:
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_SUBJECT: mailto:youssecemad22@gmail.com
           PUSH_TEST: ${{ github.event.inputs.test == 'yes' && '1' || '0' }}
+          PUSH_ONLY: ${{ github.event.client_payload.only }}
           SUPABASE_URL: https://pksyfwbklgrdtcxfnzyx.supabase.co
           SUPABASE_ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrc3lmd2JrbGdyZHRjeGZuenl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDczMjIsImV4cCI6MjExMTE4MzMyMn0.IXDPDmqiamylRgeW2IMZT-K6mPLYS5aZEQC2JmlQ2xM
           PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
